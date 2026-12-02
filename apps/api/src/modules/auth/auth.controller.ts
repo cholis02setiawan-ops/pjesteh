@@ -1,20 +1,24 @@
-// modules/auth/auth.controller.ts
-import { Controller, Post, Body, HttpCode, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
 import { AuthService } from "./auth.service";
 import { LoginDto } from "./dto/login.dto";
+import { JwtAuthGuard } from "../../common/jwt-auth.guard";
+import { CurrentUser } from "../../common/current-user.decorator";
+import type { AuthUser } from "../../common/auth-user";
+import { Public } from "../../common/public.decorator";
 
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(private readonly auth: AuthService) {}
 
+  @Public()
   @Post("login")
-  @HttpCode(200)
-  async login(@Body() dto: LoginDto) {
-    return this.authService.login(dto.username, dto.password, dto.tenantId);
+  login(@Body() dto: LoginDto) {
+    return this.auth.login(dto.username, dto.password, dto.tenantSlug);
   }
 
-  @Post("refresh")
-  async refresh(@Body() body: { refreshToken: string }) {
-    return this.authService.refreshToken(body.refreshToken);
+  @UseGuards(JwtAuthGuard)
+  @Get("me")
+  me(@CurrentUser() user: AuthUser) {
+    return this.auth.me(user.sub);
   }
 }

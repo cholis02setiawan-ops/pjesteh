@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { toMoney, plus, minus, multiply, percent, formatIDR, allocate } from "./src/index";
+import { toMoney, plus, minus, percent, formatIDR, allocate } from "../src/index";
 
 describe("Money", () => {
   it("mengkonversi rupiah ke sen dengan benar", () => {

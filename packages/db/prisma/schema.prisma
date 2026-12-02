@@ -37,13 +37,14 @@ model Outlet {
   updatedAt   DateTime @updatedAt
   areas       Area[]
   tables      Table[]
+  categories  Category[]
   products    Product[]
+  ingredients Ingredient[]
   users       User[]
   shifts      Shift[]
   orders      OrderHeader[]
-  journals    JournalEntry[]
   reservations Reservation[]
-  deliveries  Delivery[]
+  deliveryZones DeliveryZone[]
   stockMovements StockMovement[]
 
   @@map("outlets")
@@ -97,6 +98,8 @@ model User {
   updatedAt DateTime @updatedAt
   sessions  Session[]
   audits    AuditLog[]
+  shifts    Shift[]
+  deliveries Delivery[]
 
   @@map("users")
   @@unique([tenantId, username])
@@ -172,7 +175,7 @@ model Product {
   sku             String
   name            String
   type            ProductType
-  basePrice       BigDecimal
+  basePrice       Decimal
   imageUrl        String?
   isActive        Boolean     @default(true)
   durabilityMinutes Int?
@@ -180,9 +183,7 @@ model Product {
   updatedAt       DateTime    @updatedAt
   variants        ProductVariant[]
   barcodes        ProductBarcode[]
-  orderLines      OrderLine[]
   recipeLines     RecipeLine[]
-  stockMovements  StockMovement[]
 
   @@map("products")
   @@unique([outletId, sku])
@@ -200,7 +201,7 @@ model ProductVariant {
   productId   String
   product     Product  @relation(fields: [productId], references: [id])
   name        String
-  priceDelta  BigDecimal @default("0")
+  priceDelta  Decimal @default("0")
   isActive    Boolean  @default(true)
   orderLines  OrderLine[]
 
@@ -233,15 +234,16 @@ model Ingredient {
   outlet          Outlet          @relation(fields: [outletId], references: [id])
   name            String
   unit            String
-  unitCost        BigDecimal
-  minStock        BigDecimal
-  reorderPoint    BigDecimal
-  stockBalance    BigDecimal
-  stockValue      BigDecimal
+  unitCost        Decimal
+  minStock        Decimal
+  reorderPoint    Decimal
+  stockBalance    Decimal
+  stockValue      Decimal
   isActive        Boolean         @default(true)
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
   recipeLines     RecipeLine[]
+  stockBalances   StockBalance[]
   stockMovements  StockMovement[]
 
   @@map("ingredients")
@@ -255,7 +257,7 @@ model RecipeLine {
   product       Product     @relation(fields: [productId], references: [id])
   ingredientId  String
   ingredient    Ingredient  @relation(fields: [ingredientId], references: [id])
-  quantity      BigDecimal
+  quantity      Decimal
   unit          String
 
   @@map("recipe_lines")
@@ -267,9 +269,9 @@ model StockBalance {
   id             String      @id @default(uuid())
   ingredientId   String
   ingredient     Ingredient  @relation(fields: [ingredientId], references: [id])
-  quantity       BigDecimal
-  unitCost       BigDecimal
-  value          BigDecimal
+  quantity       Decimal
+  unitCost       Decimal
+  value          Decimal
   updatedAt      DateTime    @updatedAt
 
   @@map("stock_balances")
@@ -280,15 +282,16 @@ model StockMovement {
   id            String      @id @default(uuid())
   tenantId      String
   outletId      String
+  outlet        Outlet      @relation(fields: [outletId], references: [id])
   ingredientId  String
   ingredient    Ingredient  @relation(fields: [ingredientId], references: [id])
   refType       MovementType
   refId         String
-  quantityIn    BigDecimal  @default("0")
-  quantityOut   BigDecimal  @default("0")
-  unitCost      BigDecimal
-  balanceQty    BigDecimal
-  balanceValue  BigDecimal
+  quantityIn    Decimal  @default("0")
+  quantityOut   Decimal  @default("0")
+  unitCost      Decimal
+  balanceQty    Decimal
+  balanceValue  Decimal
   note          String?
   createdAt     DateTime    @default(now())
 
@@ -315,17 +318,25 @@ model OrderHeader {
   channel         OrderChannel
   status          OrderStatus
   shiftId         String?
+  tableCode       String?
+  customerName    String?
+  customerPhone   String?
+  deliveryAddress String?
+  zoneName        String?
+  courierName     String?
+  etaMinutes      Int?
+  note            String?
   tableSessionId  String?
   customerId      String?
   customer        Customer?   @relation(fields: [customerId], references: [id])
-  subtotal        BigDecimal
-  discountTotal   BigDecimal  @default("0")
-  taxTotal        BigDecimal  @default("0")
-  serviceCharge   BigDecimal  @default("0")
-  deliveryFee     BigDecimal  @default("0")
-  grandTotal      BigDecimal
-  amountPaid      BigDecimal  @default("0")
-  amountDue       BigDecimal
+  subtotal        Decimal
+  discountTotal   Decimal  @default("0")
+  taxTotal        Decimal  @default("0")
+  serviceCharge   Decimal  @default("0")
+  deliveryFee     Decimal  @default("0")
+  grandTotal      Decimal
+  amountPaid      Decimal  @default("0")
+  amountDue       Decimal
   idempotencyKey  String?
   placedAt        DateTime
   confirmedAt     DateTime?
@@ -340,12 +351,14 @@ model OrderHeader {
   updatedAt       DateTime    @updatedAt
   lines           OrderLine[]
   payments        Payment[]
+  shift           Shift?      @relation(fields: [shiftId], references: [id])
+  delivery        Delivery?
   events          DomainEvent[]
 
   @@map("order_headers")
   @@unique([tenantId, orderNumber])
+  @@unique([tenantId, outletId, idempotencyKey])
   @@index([tenantId, outletId, status])
-  @@index([tenantId, idempotencyKey])
 }
 
 enum OrderChannel {
@@ -379,10 +392,10 @@ model OrderLine {
   variantId   String
   variant     ProductVariant @relation(fields: [variantId], references: [id])
   qty         Int
-  unitPrice   BigDecimal
-  unitCost    BigDecimal  @default("0")
-  lineDiscount BigDecimal @default("0")
-  lineTotal   BigDecimal
+  unitPrice   Decimal
+  unitCost    Decimal  @default("0")
+  lineDiscount Decimal @default("0")
+  lineTotal   Decimal
   note        String?
   createdAt   DateTime    @default(now())
   modifiers   OrderLineModifier[]
@@ -397,7 +410,7 @@ model OrderLineModifier {
   modifierGroupId String
   optionId      String
   optionName    String
-  priceDelta    BigDecimal
+  priceDelta    Decimal
 
   @@map("order_line_modifiers")
 }
@@ -409,8 +422,8 @@ model Payment {
   payableType PayableType
   payableId   String
   method      PaymentMethod
-  amount      BigDecimal
-  feeAmount   BigDecimal  @default("0")
+  amount      Decimal
+  feeAmount   Decimal  @default("0")
   status      PaymentStatus
   gatewayRef  String?
   issuedAt    DateTime
@@ -458,14 +471,14 @@ model Shift {
   staff       User    @relation(fields: [staffId], references: [id])
   openedAt    DateTime
   openedBy    String
-  openedFloat BigDecimal
-  countedCash BigDecimal?
-  expectedCash BigDecimal
+  openedFloat Decimal
+  countedCash Decimal?
+  expectedCash Decimal
   closedAt    DateTime?
   closedBy    String?
-  variance    BigDecimal?
+  variance    Decimal?
   status      ShiftStatus
-  totalSales  BigDecimal @default("0")
+  totalSales  Decimal @default("0")
   paymentCount Int     @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -487,12 +500,17 @@ model CashMovement {
   tenantId  String
   shiftId   String
   shift     Shift   @relation(fields: [shiftId], references: [id])
-  type      MovementType
-  amount    BigDecimal
+  type      CashMovementType
+  amount    Decimal
   note      String?
   createdAt DateTime @default(now())
 
   @@map("cash_movements")
+}
+
+enum CashMovementType {
+  IN
+  OUT
 }
 
 // ─── Reservation ──────────────────────────────────────────────────────
@@ -509,10 +527,10 @@ model Reservation {
   bookingTime     DateTime
   partySize       Int
   status          ReservationStatus
-  depositRequired BigDecimal
-  depositPaid     BigDecimal     @default("0")
-  depositApplied  BigDecimal     @default("0")
-  depositForfeited BigDecimal    @default("0")
+  depositRequired Decimal
+  depositPaid     Decimal     @default("0")
+  depositApplied  Decimal     @default("0")
+  depositForfeited Decimal    @default("0")
   policyVersionId String?
   paymentDueAt    DateTime?
   specialRequest  String?
@@ -522,7 +540,6 @@ model Reservation {
   noShowAt        DateTime?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
-  events          DomainEvent[]
 
   @@map("reservations")
   @@unique([tenantId, bookingCode])
@@ -550,10 +567,13 @@ model Customer {
   phone      String?
   email      String?
   points     Int      @default(0)
-  totalSpend BigDecimal @default("0")
+  totalSpend Decimal @default("0")
   isActive   Boolean  @default(true)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+  orders     OrderHeader[]
+  reservations Reservation[]
+  loyaltyLedger LoyaltyLedger[]
 
   @@map("customers")
   @@index([tenantId, phone])
@@ -566,9 +586,9 @@ model DepositPolicy {
   outletId        String?
   name            String
   calcMethod      DepositCalcMethod
-  value           BigDecimal
-  minAmount       BigDecimal?
-  maxAmount       BigDecimal?
+  value           Decimal
+  minAmount       Decimal?
+  maxAmount       Decimal?
   minPartySize    Int
   scope           Json
   paymentWindowMin Int
@@ -578,7 +598,6 @@ model DepositPolicy {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   versions        DepositPolicyVersion[]
-  reservations    Reservation[]
 
   @@map("deposit_policies")
 }
@@ -602,9 +621,9 @@ model DepositPolicyVersion {
   policy        DepositPolicy  @relation(fields: [policyId], references: [id])
   version       Int
   calcMethod    DepositCalcMethod
-  value         BigDecimal
-  minAmount     BigDecimal?
-  maxAmount     BigDecimal?
+  value         Decimal
+  minAmount     Decimal?
+  maxAmount     Decimal?
   minPartySize  Int
   scope         Json
   paymentWindowMin Int
@@ -630,6 +649,7 @@ model DomainEvent {
   processedAt DateTime?
   createdAt   DateTime    @default(now())
   orderId     String?
+  order       OrderHeader? @relation(fields: [orderId], references: [id])
 
   @@map("domain_events")
   @@index([tenantId, status, createdAt])
@@ -682,6 +702,7 @@ model ChartOfAccount {
   isCashEquivalent Boolean @default(false)
   isActive     Boolean      @default(true)
   createdAt    DateTime     @default(now())
+  journalLines JournalLine[]
 
   @@map("chart_of_accounts")
   @@unique([tenantId, code])
@@ -714,8 +735,8 @@ model JournalEntry {
   reversedBy  String?
   reversedAt  DateTime?
   reversedReason String?
-  totalDebit  BigDecimal
-  totalCredit BigDecimal
+  totalDebit  Decimal
+  totalCredit Decimal
   createdBy   String
   createdAt   DateTime      @default(now())
   postedAt    DateTime?
@@ -734,8 +755,8 @@ model JournalLine {
   accountId  String
   account    ChartOfAccount @relation(fields: [accountId], references: [id])
   outletId   String?
-  debit      BigDecimal   @default("0")
-  credit     BigDecimal   @default("0")
+  debit      Decimal   @default("0")
+  credit     Decimal   @default("0")
   lineNo     Int
   memo       String?
   createdAt  DateTime     @default(now())
@@ -757,9 +778,9 @@ model Promotion {
   name        String
   code        String?
   type        PromoType
-  value       BigDecimal
-  minOrder    BigDecimal?
-  maxDiscount BigDecimal?
+  value       Decimal
+  minOrder    Decimal?
+  maxDiscount Decimal?
   validFrom   DateTime
   validUntil  DateTime
   isActive    Boolean     @default(true)
@@ -808,9 +829,10 @@ model DeliveryZone {
   name        String
   boundary    Json
   pricingModel String
-  baseFee     BigDecimal
-  perKmFee    BigDecimal
+  baseFee     Decimal
+  perKmFee    Decimal
   isActive    Boolean  @default(true)
+  deliveries  Delivery[]
 
   @@map("delivery_zones")
 }
@@ -818,24 +840,23 @@ model DeliveryZone {
 model Delivery {
   id          String      @id @default(uuid())
   tenantId    String
-  orderId     String
+  orderId     String      @unique
   order       OrderHeader @relation(fields: [orderId], references: [id])
   zoneId      String
   zone        DeliveryZone @relation(fields: [zoneId], references: [id])
   courierId   String?
   courier     User?       @relation(fields: [courierId], references: [id])
-  distanceKm  BigDecimal
-  feeCharged  BigDecimal
-  courierCost BigDecimal
+  distanceKm  Decimal
+  feeCharged  Decimal
+  courierCost Decimal
   isCod       Boolean     @default(false)
-  codAmount   BigDecimal  @default("0")
+  codAmount   Decimal  @default("0")
   status      DeliveryStatus
   proofUrl    String?
   pickedUpAt  DateTime?
   deliveredAt DateTime?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
-  events      DomainEvent[]
 
   @@map("deliveries")
 }
@@ -856,8 +877,8 @@ model SettlementBatch {
   outletId    String
   gateway     String
   batchDate   DateTime
-  totalAmount BigDecimal
-  fees        BigDecimal
+  totalAmount Decimal
+  fees        Decimal
   status      SettlementStatus
   gatewayRef  String?
   createdAt   DateTime @default(now())

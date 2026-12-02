@@ -1,39 +1,30 @@
-import { Injectable, OnModuleInit, Logger } from "@nestjs/common";
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PrismaClient } from "@prisma/client";
 
 @Injectable()
-export class PrismaService extends PrismaClient implements OnModuleInit {
-  private readonly logger = new Logger("PrismaService");
+export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(PrismaService.name);
 
-  constructor() {
-    super({
-      log: process.env["NODE_ENV"] === "development"
-        ? ["query", "info", "warn", "error"]
-        : ["error", "warn"],
-    });
+  async onModuleInit(): Promise<void> {
+    try {
+      await this.$connect();
+      this.logger.log("Connected to PostgreSQL");
+    } catch (error) {
+      // Keep the process alive so /api/health can report a degraded database.
+      this.logger.warn(`Database unavailable at startup: ${(error as Error).message}`);
+    }
   }
 
-  async onModuleInit() {
-    await this.$connect();
-    this.logger.log("Prisma connected");
+  async onModuleDestroy(): Promise<void> {
+    await this.$disconnect();
   }
 
-  async enableLogger() {
-    // Enable detailed logging in development
-    if (process.env["NODE_ENV"] === "development") {
-      this.$use([
-        async (params, next) => {
-          const start = Date.now();
-          const result = await next(params);
-          const duration = Date.now() - start;
-          if (duration > 100) {
-            this.logger.warn(
-              `Slow query: ${params.model}.${params.action} took ${duration}ms`,
-            );
-          }
-          return result;
-        },
-      ]);
+  async ping(): Promise<boolean> {
+    try {
+      await this.$queryRaw`SELECT 1`;
+      return true;
+    } catch {
+      return false;
     }
   }
 }

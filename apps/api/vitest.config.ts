@@ -5,10 +5,11 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["__tests__/**/*.test.ts"],
+    exclude: ["__tests__/integration/**"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html", "lcov"],
-      exclude: ["node_modules/", "__tests__/"],
+      exclude: ["node_modules/", "__tests__/", "dist/"],
     },
   },
 });

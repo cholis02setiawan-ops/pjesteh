@@ -4,49 +4,43 @@
 
 Jangan membuat issue publik untuk kerentanan. Gunakan **Private vulnerability reporting** pada tab Security repositori GitHub, atau hubungi maintainer melalui kanal privat yang terdaftar di profil organisasi.
 
-Maintainer akan mengonfirmasi penerimaan sesegera mungkin, menilai dampak, dan mengoordinasikan perbaikan serta advisori sebelum publikasi.
+## Status Keamanan Saat Ini
 
-## Kontrol Keamanan Aktif
+Repo ini adalah **demo/purwarupa**, bukan sistem produksi.
 
-### Autentikasi & Otorisasi
-- JWT access token 15 menit, refresh token berotasi 7 hari
-- Role-based access control server-side (ADMIN, SUPERVISOR, CASHIER, BARISTA, COURIER, FINANCE, OWNER)
-- PIN 6 digit untuk aksi cepat di POS tanpa logout
-- Pelanggan tanpa password (OTP WhatsApp)
+| Kontrol | Status |
+| --- | --- |
+| Login owner web demo | Hash SHA-256 bersalt + 3000 iterasi di `localStorage` |
+| Sesi web demo | Kedaluwarsa 8 jam, disimpan di `localStorage` |
+| Otorisasi web demo | Hanya menyembunyikan UI admin; tidak ada pemeriksaan server |
+| Login API | bcrypt + JWT 8 jam (`JWT_SECRET`) |
+| Otorisasi API | `JwtAuthGuard` + `RolesGuard` per endpoint |
+| Login multi-tenant | `tenantSlug` opsional; username duplikat tanpa slug ditolak |
+| Tracking pesanan publik | `GET /api/orders/:id/status` tanpa PII; detail lengkap butuh Bearer |
+| Tenant isolation API | Query difilter `tenantId` dari token; RLS PostgreSQL belum aktif |
+| Refresh token / rotasi | Belum ada |
+| PIN kasir / OTP WhatsApp | Belum ada |
+| Enkripsi PII di database | Belum ada |
+| Audit trail | Tabel `audit_logs` ada di schema, belum ditulis otomatis |
+| Payment gateway | Tidak ada; QRIS/transfer hanya simulasi |
+| Rate limiting / lockout | Belum ada |
+| Secret scanning / CodeQL | Workflow GitHub Actions tersedia |
 
-### Data & Privasi
-- Nomor telepon dan alamat terenkripsi di kolom database
-- `X-Tenant-Id` dan `X-Outlet-Id` wajib untuk semua API
-- Row Level Security PostgreSQL aktif untuk semua role aplikasi
-- Tidak ada data kartu yang menyentuh server (payment via gateway)
+## Yang Tidak Boleh Di-commit
 
-### Audit
-- Log audit tak berubah (tambah-saja) untuk semua perubahan state
-- Setiap entri audit: aktor, tindakan, nilai lama & baru, IP, trace_id
-- Retensi minimal 5 tahun sesuai kebutuhan pembukuan
-
-### Operasional
-- Dependabot scanning mingguan untuk npm dan GitHub Actions
-- CodeQL analysis di setiap CI run
-- Secret scanning diaktifkan di pengaturan organisasi
-- Branch protection pada `main` (require CI + review)
-
-## Status Saat Ini
-
-⚠️ **Aplikasi masih dalam pengembangan.** Jangan gunakan untuk transaksi nyata sampai:
-
-1. Backend NestJS + PostgreSQL berjalan dengan migrasi
-2. Autentikasi server-side berfungsi
-3. Payment gateway terintegrasi
-4. Uji coba E2E untuk mode offline berhasil
-5. Audit log dan RLS PostgreSQL dikonfigurasi
-
-## Rahasia yang Tidak Boleh Di-commit
-
-- `JWT_SECRET` / `JWT_REFRESH_SECRET`
-- `DATABASE_URL` dengan credential
+- `JWT_SECRET`
+- `DATABASE_URL` dengan kredensial nyata
 - API key payment gateway
 - Kunci enkripsi
-- Credential cloud provider
+- Kredensial cloud provider
 
-Gunakan GitHub Secrets atau `.env` yang sudah ada di `.gitignore`.
+Gunakan GitHub Secrets atau file `.env` yang sudah masuk `.gitignore`.
+
+## Sebelum Produksi
+
+1. Ganti autentikasi demo dengan API bcrypt + JWT dan hapus penyimpanan kredensial di browser.
+2. Aktifkan RLS PostgreSQL atau tegakkan tenant filter di setiap query.
+3. Tambahkan rate limiting, lockout, dan audit trail.
+4. Integrasikan payment gateway resmi; jangan menandai pesanan lunas dari klien.
+5. Tambahkan enkripsi PII dan kebijakan retensi.
+6. Uji E2E untuk alur kritis dan lakukan review keamanan independen.

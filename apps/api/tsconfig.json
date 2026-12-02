@@ -1,25 +1,27 @@
 {
-  "name": "@esteh/api",
-  "source": "./src/main.ts",
-  "outDir": "./dist",
-  "rootDir": "./src",
-  "strict": true,
-  "noEmit": false,
-  "esModuleInterop": true,
-  "module": "ESNext",
-  "moduleResolution": "bundler",
-  "skipLibCheck": true,
-  "paths": {
-    "@/*": ["./src/*"],
-    "@esteh/domain": ["../../domain/src"],
-    "@esteh/money": ["../../money/src"],
-    "@esteh/db": ["../../db/src"]
-  },
-  "test": {
-    "include": ["__tests__/**/*.test.ts"],
-    "coverage": {
-      "provider": "v8",
-      "reporter": ["text", "html"]
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "target": "ES2022",
+    "sourceMap": true,
+    "outDir": "./dist",
+    "baseUrl": "./",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "strictPropertyInitialization": false,
+    "resolveJsonModule": true,
+    "paths": {
+      "@esteh/domain": ["../../packages/domain/src"],
+      "@esteh/money": ["../../packages/money/src"]
     }
-  }
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "dist", "**/*.spec.ts"]
 }

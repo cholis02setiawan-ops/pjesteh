@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canTransition } from "../src/index";
+import { canReserveTransition, canTransition } from "../src/index";
 
 describe("Order State Machine", () => {
   it("DRAFT bisa ke WAITING_PAYMENT", () => {
@@ -21,10 +21,14 @@ describe("Order State Machine", () => {
 
 describe("Reservation State Machine", () => {
   it("DRAFT bisa ke PENDING_DEPOSIT", () => {
-    expect(canTransition("DRAFT", "PENDING_DEPOSIT")).toBe(true);
+    expect(canReserveTransition("DRAFT", "PENDING_DEPOSIT")).toBe(true);
   });
 
   it("CONFIRMED bisa ke SEATED", () => {
-    expect(canTransition("CONFIRMED", "SEATED")).toBe(true);
+    expect(canReserveTransition("CONFIRMED", "SEATED")).toBe(true);
+  });
+
+  it("reservation transitions do not leak into order transitions", () => {
+    expect(canTransition("DRAFT", "PENDING_DEPOSIT")).toBe(false);
   });
 });

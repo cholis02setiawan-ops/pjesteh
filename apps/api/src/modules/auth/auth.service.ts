@@ -1,92 +1,80 @@
-// modules/auth/auth.service.ts
-import { Injectable, UnauthorizedException, Logger } from "@nestjs/common";
-import { PrismaService } from "../../infrastructure/prisma/prisma.service";
-import * as bcrypt from "bcrypt";
+import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
-import { UserRole } from "@prisma/client";
-
-export interface JwtPayload {
-  userId: string;
-  username: string;
-  role: UserRole;
-  outletId?: string;
-  tenantId: string;
-}
+import bcrypt from "bcryptjs";
+import { PrismaService } from "../../infrastructure/prisma/prisma.service";
+import type { AuthUser } from "../../common/auth-user";
 
 @Injectable()
 export class AuthService {
-  private readonly logger = new Logger(AuthService.name);
-
   constructor(
-    private prisma: PrismaService,
-    private jwt: JwtService,
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtService,
+    private readonly config: ConfigService,
   ) {}
 
-  async login(username: string, password: string, tenantId: string) {
-    const user = await this.prisma.user.findFirst({
-      where: { username, tenantId, isActive: true },
+  async login(username: string, password: string, tenantSlug?: string) {
+    const users = await this.prisma.user.findMany({
+      where: {
+        username,
+        isActive: true,
+        ...(tenantSlug ? { tenant: { slug: tenantSlug } } : {}),
+      },
+      include: { tenant: true, outlet: true },
+      take: 2,
     });
-
-    if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
-      throw new UnauthorizedException("Kredensial tidak valid");
+    if (users.length === 0) throw new UnauthorizedException("Invalid username or password");
+    if (users.length > 1) {
+      // Never guess which tenant owns a duplicated username.
+      throw new UnauthorizedException("tenantSlug is required for this username");
     }
 
-    const payload: JwtPayload = {
-      userId: user.id,
+    const user = users[0];
+    const valid = await bcrypt.compare(password, user.passwordHash);
+    if (!valid) throw new UnauthorizedException("Invalid username or password");
+
+    const payload: AuthUser = {
+      sub: user.id,
       username: user.username,
       role: user.role,
-      outletId: user.outletId,
       tenantId: user.tenantId,
+      outletId: user.outletId,
     };
+    const accessToken = await this.jwt.signAsync(payload);
+    const expiresIn = this.config.get<string>("JWT_EXPIRES_IN") ?? "8h";
 
-    const accessToken = this.jwt.sign(payload, { expiresIn: "15m" });
-    const refreshToken = this.jwt.sign(payload, { expiresIn: "7d" });
+    await this.prisma.user.update({ where: { id: user.id }, data: { lastLogin: new Date() } });
 
-    await this.createSession(user.id, accessToken, refreshToken);
-
-    return { accessToken, refreshToken, user: this.sanitizeUser(user) };
+    return {
+      accessToken,
+      tokenType: "Bearer",
+      expiresIn,
+      user: {
+        id: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        role: user.role,
+        tenant: user.tenant.slug,
+        outlet: user.outlet?.code ?? null,
+      },
+    };
   }
 
-  async validateToken(token: string): Promise<JwtPayload | null> {
-    try {
-      return this.jwt.verify(token) as JwtPayload;
-    } catch {
-      return null;
-    }
-  }
-
-  async refreshToken(refreshToken: string) {
-    const payload = this.jwt.verify(refreshToken) as JwtPayload;
-    const session = await this.prisma.session.findUnique({
-      where: { refreshToken },
-    });
-
-    if (!session || session.expiresAt < new Date()) {
-      throw new UnauthorizedException("Refresh token tidak valid");
-    }
-
-    const newAccessToken = this.jwt.sign(payload, { expiresIn: "15m" });
-    await this.prisma.session.update({
-      where: { id: session.id },
-      data: { token: newAccessToken },
-    });
-
-    return { accessToken: newAccessToken };
-  }
-
-  private async createSession(userId: string, token: string, refreshToken: string) {
-    await this.prisma.session.create({
-      data: {
-        userId,
-        token,
-        refreshToken,
-        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+  async me(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+        role: true,
+        email: true,
+        lastLogin: true,
+        tenant: { select: { slug: true, name: true } },
+        outlet: { select: { code: true, name: true } },
       },
     });
-  }
-
-  private sanitizeUser(user: any) {
-    const { passwordHash, ...rest } = user;
-    return rest;
+    if (!user) throw new UnauthorizedException("User no longer exists");
+    return user;
   }
 }

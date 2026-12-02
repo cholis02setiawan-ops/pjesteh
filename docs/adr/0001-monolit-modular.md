@@ -1,67 +1,84 @@
 # Architecture Decision Records
 
-## ADR-001: Monolit Modular dulu, Pecah Belakangan
+## ADR-001: Monolit modular untuk API, web terpisah
 
-**Status:** Accepted
-**Date:** September 2026
-**Context:** Blueprint menggambarkan sistem multi-outlet multi-tenant dengan 5 modul besar. Memecah jadi mikrolayanan sejak awal menambah overhead operasional yang tidak sebanding dengan skala pilot (1 outlet).
-**Decision:** Bangun monolit modular dengan batas modul yang ditegakkan lewat aturan impor. Pisahkan modul hanya ketika ada beban operasional yang membenarkan.
-**Consequences:**
-- Kode lebih sederhana di awal, satu proses deploy
-- Tidak ada overhead jaringan antar-layanan
-- Kapan pun dibutuhkan, modul bisa diangkat tanpa membongkar ulang (pakai domain events)
+**Status:** Diterapkan
+**Konteks:** Skala pilot satu outlet tidak membenarkan mikrolayanan. Web demo dan API juga memiliki kebutuhan runtime yang berbeda.
 
-## ADR-002: PostgreSQL dengan tipe numeric untuk uang
+**Keputusan:**
+- API NestJS adalah monolit modular: `health`, `auth`, `catalog`, `orders`, `reports`, `sync`.
+- Web Next.js berdiri sendiri di `apps/web`.
+- Web demo dan API **belum terhubung**; web memakai localStorage.
 
-**Status:** Accepted
-**Date:** September 2026
-**Context:** Penyimpanan uang harus presisi. Floating point (float/double) menimbulkan error pembulatan yang tidak dapat diterima dalam kontrak keuangan.
-**Decision:** Gunakan `numeric(18,2)` di PostgreSQL dan `bigint` dalam satuan sen di TypeScript. Tidak ada pembulatan kecuali di sisi presentation.
-**Consequences:**
-- Kueri agak lebih lambat dari float, tapi dapat diterima
-- Semua uang dihitung di sisi server, tidak di klien
-- Audit trail dapat telusuri ke sen
+**Konsekuensi:**
+- Satu proses deploy API, satu proses deploy web.
+- Batas modul belum ditegakkan oleh aturan impor otomatis.
+- Integrasi web ↔ API adalah pekerjaan berikutnya, bukan fitur yang sudah ada.
 
-## ADR-003: Outbox Pattern untuk Event
+## ADR-002: Uang memakai Decimal di database, integer di aplikasi
 
-**Status:** Accepted
-**Date:** September 2026
-**Context:** Event domain harus andal. Jika proses mati di tengah kirim event, event bisa hilang dan jurnal tidak posting.
-**Decision:** Event ditulis ke tabel `domain_events` dalam transaksi database yang sama dengan perubahan bisnis. Worker mengirim secara async dengan deduplikasi.
-**Consequences:**
-- Tidak ada event yang hilang saat crash
-- Sedikit lebih lambat dibanding langsung publish, tapi andal
-- Worker perlu handle retry dan dead letter queue
+**Status:** Diterapkan
+**Konteks:** Floating point tidak boleh dipakai untuk uang.
 
-## ADR-004: Uang Muka adalah Liabilitas, Bukan Pendapatan
+**Keputusan:**
+- Schema Prisma memakai `Decimal` untuk nilai uang.
+- Web demo memakai integer rupiah.
+- Package `@esteh/money` memakai `bigint` satuan sen untuk perhitungan yang membutuhkan presisi.
 
-**Status:** Accepted
-**Date:** September 2026
-**Context:** DP reservasi sering disalahpahami sebagai pendapatan langsung, sehingga laporan laba rugi melebih-lebihkan pendapatan bulan berjalan.
-**Decision:** DP dicatat sebagai `Pendapatan Diterima di Muka` (liabilitas). Baru diakui sebagai pendapatan saat tamu datang atau DP hangus.
-**Consequences:**
-- Laporan keuangan akurat sesuai SAK
-- Perlu akun tambahan di bagan akun (2-1200)
-- Kode lebih kompleks tapi benar
+**Konsekuensi:**
+- Tidak ada `float`/`double` untuk nilai transaksi.
+- Konversi antar representasi harus eksplisit dan diuji.
 
-## ADR-005: PWA Satu Aplikasi untuk Semua Peran
+## ADR-003: Outbox event ditulis, worker belum ada
 
-**Status:** Accepted
-**Date:** September 2026
-**Context:** Blueprint menggambarkan 4 antarmuka terpisah (QR menu, POS, KDS, Kurir). Aplikasi native akan menambah kompleksitas pengembangan dan distribusi.
-**Decision:** Satu basis kode Next.js dengan manifest.json terpisah per peran. Setiap role menginstal PWA dengan ikon dan nama berbeda.
-**Consequences:**
-- Satu proses build, satu CI/CD
-- Tablet Android direkomendasikan (iOS support terbatas untuk PWA offline)
-- WebBluetooth/WebUSB memerlukan agen cetak cadangan untuk Safari
+**Status:** Sebagian diterapkan
+**Konteks:** Event domain harus ditulis dalam transaksi yang sama dengan perubahan bisnis.
 
-## ADR-006: Satu Region Cloud Jakarta
+**Keputusan:**
+- API menulis `domain_events` saat pesanan dibuat/dibayar.
+- Endpoint `sync` hanya membaca status dan menandai event sebagai processed.
 
-**Status:** Accepted
-**Date:** September 2026
-**Context:** Pelanggan semua di Indonesia. Multi-region menambah kompleksitas replikasi tanpa manfaat latensi signifikan karena POS sudah offline-first.
-**Decision:** Deploy satu region (Jakarta) dengan replika di zona ketersediaan berbeda. Ketahanan dari WAL backup + snapshot harian.
-**Consequences:**
-- Lebih sederhana operasional
-- RTO 1 jam, RPO 5 menit via backup
-- Tidak perlu latensi cross-region
+**Konsekuensi:**
+- Tidak ada event yang hilang saat crash pada tahap penulisan.
+- Belum ada worker/retry/dead-letter; event tidak diproses otomatis.
+- Jangan mengklaim sistem event-driven sudah lengkap.
+
+## ADR-004: DP reservasi adalah liabilitas
+
+**Status:** Diterapkan di demo web
+**Konteks:** DP bukan pendapatan sampai tamu datang atau DP hangus.
+
+**Keputusan:**
+- Jurnal demo mencatat DP sebagai `Pendapatan diterima di muka — DP`.
+- Nominal DP disimpan saat reservasi dibuat agar perubahan kebijakan tidak mengubah tagihan lama.
+
+**Konsekuensi:**
+- Laporan demo tidak menganggap DP sebagai omzet.
+- Modul reservasi di API belum ada, jadi keputusan ini belum diterapkan di server.
+
+## ADR-005: Satu aplikasi Next.js untuk semua peran
+
+**Status:** Diterapkan sebagian
+**Konteks:** QR menu, POS, KDS, kurir, dan admin lebih murah dibangun sebagai route dalam satu aplikasi.
+
+**Keputusan:**
+- Semua peran memakai satu aplikasi Next.js dengan route terpisah.
+- Tidak ada manifest PWA terpisah per peran.
+
+**Konsekuensi:**
+- Satu build web.
+- PWA/service worker belum ada; klaim offline-first penuh dihapus.
+- Tablet Android direkomendasikan untuk pengujian UI.
+
+## ADR-006: Target deployment belum ditetapkan
+
+**Status:** Terbuka
+**Konteks:** Repo menyediakan Docker Compose dan workflow GHCR, tetapi belum ada lingkungan produksi nyata.
+
+**Keputusan:**
+- Sediakan Dockerfile API/web dan compose dasar.
+- Jangan mengklaim region, RTO, atau RPO sampai infrastruktur nyata dipilih.
+
+**Konsekuensi:**
+- Konfigurasi produksi harus ditinjau sebelum go-live.
+- Backup/restore belum diotomatisasi di repo.

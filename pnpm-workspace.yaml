@@ -2,6 +2,12 @@ packages:
   - "apps/*"
   - "packages/*"
 
-allowBuilds:
-  unrs-resolver: true
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - "@swc/core"
+  - "esbuild"
+  - "prisma"
+  - "unrs-resolver"
+
 ignoreScripts: false

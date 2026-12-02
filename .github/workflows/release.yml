@@ -1,4 +1,4 @@
-name: Publish Release
+name: Release
 
 on:
   push:
@@ -8,11 +8,12 @@ on:
 permissions:
   contents: write
   packages: write
-  id-token: write
 
 jobs:
-  release:
+  verify:
+    name: Verify before release
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -23,29 +24,42 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build all packages
-        run: pnpm -r --parallel build
-      - name: Run all tests
-        run: pnpm -r --parallel test
-      - name: Generate changelog
-        id: changelog
-        uses: release-drafter/release-drafter@v6
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  publish:
+    name: Publish container images
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Normalize GHCR namespace
+        run: echo "OWNER=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
         with:
-          config-name: release-drafter.yml
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Create Release
-        uses: softprops/action-gh-release@v1
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
         with:
-          body: ${{ steps.changelog.outputs.description }}
-          draft: false
-          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
-          generate-release-notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Push Docker image
-        run: |
-          docker build -f Dockerfile -t esteh-api:${{ github.ref_name }} .
-          echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-          docker tag esteh-api:${{ github.ref_name }} ghcr.io/${{ github.repository }}/esteh-api:${{ github.ref_name }}
-          docker push ghcr.io/${{ github.repository }}/esteh-api:${{ github.ref_name }}
+          context: .
+          file: Dockerfile
+          push: true
+          tags: ghcr.io/${{ env.OWNER }}/esteh-api:${{ github.ref_name }}
+      - name: Build and push web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: true
+          tags: ghcr.io/${{ env.OWNER }}/esteh-web:${{ github.ref_name }}
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-rc') || contains(github.ref_name, '-beta') }}

@@ -1,48 +1,59 @@
 # Contributing
 
-## Branch Strategy
+## Branch
 
-- `main` → Production-ready (branch protection aktif)
-- `develop` → Integration branch
-- `feature/*` → Fitur baru (PR ke `develop`)
-- `release/*` → Persiapan rilis
-- `hotfix/*` → Perbaikan darurat (PR ke `main` dan `develop`)
+- `main` — stabil
+- `develop` — integrasi
+- `feature/*` — fitur baru (PR ke `develop`)
+- `hotfix/*` — perbaikan darurat (PR ke `main` dan `develop`)
 
-## Commit Convention
+## Commit
+
+Gunakan format:
 
 ```
 <type>(<scope>): <subject>
-
-Examples:
-feat(order): tambah void order
-fix(auth): perbaiki refresh token expired
-refactor(accounting): optimasi query jurnal
-docs(readme): update installation guide
-test(ordering): tambah unit test confirmOrder
 ```
 
-Types: `feat`, `fix`, `refactor`, `docs`, `test`, `style`, `chore`, `security`
+Contoh: `feat(order): tambah idempotency key`, `fix(auth): perbaiki expiry sesi`, `docs(readme): jelaskan batas demo`.
+
+Types: `feat`, `fix`, `refactor`, `docs`, `test`, `style`, `chore`, `security`.
 
 ## Development
 
 ```bash
 pnpm install
-pnpm dev                    # Jalankan semua package
-pnpm --filter @esteh/api dev   # Jalankan API saja
-pnpm --filter @esteh/web dev   # Jalankan Web saja
-pnpm test                    # Unit tests
-pnpm --filter @esteh/api run test:integration  # Integration tests
-pnpm build                   # Build semua package
+pnpm dev                      # web demo (localhost:3000)
+pnpm dev:api                  # API (localhost:4000)
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm --filter @esteh/api test:integration   # butuh PostgreSQL yang sudah dimigrasi + di-seed
 ```
 
-## PR Checklist
+Untuk API, siapkan PostgreSQL dan `.env` terlebih dahulu (lihat README).
 
-Sebelum PR, pastikan:
+## Checklist PR
+
 - [ ] `pnpm lint` hijau
-- [ ] `pnpm exec tsc --noEmit` hijau
+- [ ] `pnpm typecheck` hijau
+- [ ] `pnpm test` hijau
 - [ ] `pnpm build` hijau
-- [ ] Unit tests passing
-- [ ] Tidak ada secret/data sensitif di code
-- [ ] Perubahan skema punya migrasi
-- [ ] Perubahan akses/otorisasi sudah ditinjau
-- [ ] Update dokumentasi jika ada perubahan API
+- [ ] Tidak ada secret/data sensitif di commit
+- [ ] Perubahan schema Prisma disertai migrasi berversi (`db:migrate`) dan `db:deploy` tetap berjalan
+- [ ] Perubahan otorisasi ditinjau
+- [ ] Dokumentasi diperbarui jika perilaku berubah
+
+## Batas Demo
+
+Jangan menambahkan klaim bahwa fitur berikut sudah produksi tanpa implementasi nyata:
+
+- pembayaran QRIS/transfer
+- GPS/pelacakan kurir
+- WhatsApp/notifikasi
+- PWA/service worker
+- sinkronisasi real-time
+- RLS/multi-tenant produksi
+
+Beri label **simulasi** atau **belum tersedia** pada UI dan dokumentasi.
