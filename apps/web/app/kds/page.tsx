@@ -34,7 +34,15 @@ export default function KDS() {
 
   useEffect(() => {
     let active = true;
-    const outletCode = getApiSession()?.user.outlet ?? DEFAULT_OUTLET_CODE;
+    const session = getApiSession();
+    if (session?.mode === "demo") {
+      setLoading(false);
+      setError("Mode demo lokal: antrean dapur hanya tersedia dari API/database aktif.");
+      return () => {
+        active = false;
+      };
+    }
+    const outletCode = session?.user.outlet ?? DEFAULT_OUTLET_CODE;
     const sync = async () => {
       try {
         const result = await apiRequest<ApiOrder[]>(
@@ -72,6 +80,7 @@ export default function KDS() {
     [orders],
   );
   const activeCount = board.reduce((sum, column) => sum + column.orders.length, 0);
+  const demoSession = getApiSession()?.mode === "demo";
 
   async function advance(order: Order) {
     const next: Partial<Record<OrderStatus, string>> = {
@@ -117,11 +126,15 @@ export default function KDS() {
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-lg font-bold">Layar Dapur (KDS)</h1>
         <span className="rounded-full bg-stone-900 px-3 py-1.5 text-xs text-white">{activeCount} pesanan aktif</span>
-        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800">
-          Polling data API setiap 5 detik
+        <span className={`rounded-full border px-3 py-1.5 text-xs ${
+          demoSession
+            ? "border-amber-200 bg-amber-50 text-amber-900"
+            : "border-emerald-200 bg-emerald-50 text-emerald-800"
+        }`}>
+          {demoSession ? "Mode demo · antrean tidak dimuat" : "Polling data API setiap 5 detik"}
         </span>
         <span className="rounded-full border bg-white px-3 py-1.5 text-xs text-stone-600">
-          Sinkron antar perangkat melalui PostgreSQL
+          {demoSession ? "API/database diperlukan untuk antrean" : "Sinkron antar perangkat melalui PostgreSQL"}
         </span>
       </div>
       {error && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

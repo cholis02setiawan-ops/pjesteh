@@ -100,9 +100,14 @@ pnpm install
 
     Web tersedia di <http://localhost:3000>, API di <http://localhost:4000/api>. Next.js meneruskan request `/api` ke API lokal.
 
-    File `.env` root dipakai API, migration, seed, dan nilai build Compose. `apps/web/.env.local` dipakai Next.js saat
-    development. Nilai `NEXT_PUBLIC_*` masuk ke bundle browser, jadi jangan isi dengan secret. Seed memakai tenant
-    `esteh` dan outlet `KRW01`.
+     File `.env` root dipakai API, migration, seed, dan nilai build Compose. `apps/web/.env.local` dipakai Next.js saat
+     development. Nilai `NEXT_PUBLIC_*` masuk ke bundle browser, jadi jangan isi dengan secret. Seed memakai tenant
+     `esteh` dan outlet `KRW01`.
+
+     Untuk preview UI lokal tanpa database, set `NEXT_PUBLIC_LOCAL_DEMO_LOGIN=true` di
+     `apps/web/.env.local`, lalu restart Next.js. Halaman login akan menampilkan tombol
+     demo Owner/Admin/Kasir/Barista. Ini hanya sesi UI tanpa JWT; data API tidak dimuat
+     dan request perubahan ke server diblokir. Jangan aktifkan untuk deployment atau build publik.
 
 5. Login memakai akun seed di bawah, lalu coba alur:
 

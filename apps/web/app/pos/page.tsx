@@ -52,7 +52,16 @@ export default function POS() {
 
   useEffect(() => {
     let active = true;
-    const outletCode = activeOutletCode();
+    const session = getApiSession();
+    const outletCode = session?.user.outlet ?? DEFAULT_OUTLET_CODE;
+    if (session?.mode === "demo") {
+      setOnline(false);
+      setError("Mode demo lokal: katalog, pesanan, shift, dan pembayaran memerlukan API/database aktif.");
+      setShiftReady(true);
+      return () => {
+        active = false;
+      };
+    }
     const sync = async () => {
       try {
         const [apiProducts, apiOrders, apiShift] = await Promise.all([
@@ -97,6 +106,7 @@ export default function POS() {
     };
   }, []);
 
+  const demoSession = getApiSession()?.mode === "demo";
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return products;
@@ -367,9 +377,10 @@ export default function POS() {
             </label>
             <button
               onClick={submitOpenShift}
-              className="w-full rounded-full bg-teal-700 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+              disabled={demoSession}
+              className="w-full rounded-full bg-teal-700 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Buka shift
+              {demoSession ? "Shift tidak tersedia di mode demo" : "Buka shift"}
             </button>
           </div>
           {error && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}

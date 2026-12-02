@@ -19,14 +19,18 @@ const links = [
 export function SiteNav() {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<{ name: string; role: string } | null>(null);
+  const [user, setUser] = useState<{ name: string; role: string; isDemo: boolean } | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [apiStatus, setApiStatus] = useState<"checking" | "online" | "offline">("checking");
 
   useEffect(() => {
     const sync = () => {
       const session = getApiSession();
-      setUser(session ? { name: session.user.fullName, role: session.user.role } : null);
+      setUser(
+        session
+          ? { name: session.user.fullName, role: session.user.role, isDemo: session.mode === "demo" }
+          : null,
+      );
       setExpiresAt(session?.expiresAt ?? null);
     };
     sync();
@@ -64,6 +68,7 @@ export function SiteNav() {
     href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
+    <>
     <header className="sticky top-0 z-40 border-b border-stone-200 bg-[#fdfcf8]/95 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-[1280px] items-center gap-3 px-4 sm:px-6">
         <Link href="/" className="flex shrink-0 items-center gap-2">
@@ -158,5 +163,14 @@ export function SiteNav() {
         </nav>
       </div>
     </header>
+    {user?.isDemo && (
+      <aside
+        role="status"
+        className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-xs leading-5 text-amber-950"
+      >
+        <strong>Mode demo lokal:</strong> sesi simulasi tanpa token API. Data server tidak dimuat; perubahan API diblokir.
+      </aside>
+    )}
+    </>
   );
 }

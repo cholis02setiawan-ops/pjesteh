@@ -4,6 +4,8 @@ import type { Product } from "./data";
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/$/, "");
 export const TENANT_SLUG = process.env.NEXT_PUBLIC_TENANT_SLUG || "esteh";
 export const DEFAULT_OUTLET_CODE = process.env.NEXT_PUBLIC_DEFAULT_OUTLET_CODE || "KRW01";
+export const LOCAL_DEMO_LOGIN_ENABLED =
+  process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_LOCAL_DEMO_LOGIN === "true";
 
 export type ApiProduct = {
   id: string;
@@ -102,6 +104,15 @@ export async function apiRequest<T>(
   options: RequestInit & { authenticated?: boolean } = {},
 ): Promise<T> {
   const { authenticated = false, headers, ...requestOptions } = options;
+  const method = (requestOptions.method ?? "GET").toUpperCase();
+  const isLoginRequest = path.replace(/^\/+/, "") === "auth/login";
+  if (
+    getApiSession()?.mode === "demo" &&
+    !["GET", "HEAD", "OPTIONS"].includes(method) &&
+    !isLoginRequest
+  ) {
+    throw new ApiError("Mode demo lokal tidak dapat mengubah data server. Gunakan login API dengan database aktif.", 403);
+  }
   const token = authenticated ? getApiToken() : null;
   const response = await fetch(`${API_BASE}/${path.replace(/^\/+/, "")}`, {
     ...requestOptions,
@@ -113,7 +124,12 @@ export async function apiRequest<T>(
     cache: "no-store",
   });
 
-  if (response.status === 401 && authenticated && typeof window !== "undefined") {
+  if (
+    response.status === 401 &&
+    authenticated &&
+    typeof window !== "undefined" &&
+    getApiSession()?.mode !== "demo"
+  ) {
     clearApiSession();
   }
 
@@ -147,34 +163,41 @@ type ApiSession = {
   accessToken: string;
   expiresAt: string;
   user: ApiUser;
+  mode?: "api" | "demo";
 };
 
 const SESSION_KEY = "tehkita_api_session_v1";
 
-export function getApiToken(): string | null {
+function readApiSession(): ApiSession | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const session = JSON.parse(raw) as ApiSession;
-    if (!session.accessToken || new Date(session.expiresAt).getTime() <= Date.now()) {
+    const expiresAt = new Date(session.expiresAt).getTime();
+    if (
+      (!session.accessToken && session.mode !== "demo") ||
+      !session.user ||
+      !Number.isFinite(expiresAt) ||
+      expiresAt <= Date.now()
+    ) {
       clearApiSession();
       return null;
     }
-    return session.accessToken;
+    return session;
   } catch {
     clearApiSession();
     return null;
   }
 }
 
+export function getApiToken(): string | null {
+  const session = readApiSession();
+  return session && session.mode !== "demo" ? session.accessToken : null;
+}
+
 export function getApiSession(): ApiSession | null {
-  if (!getApiToken()) return null;
-  try {
-    return JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as ApiSession | null;
-  } catch {
-    return null;
-  }
+  return readApiSession();
 }
 
 export function saveApiSession(accessToken: string, user: ApiUser, expiresIn = "8h"): void {
@@ -189,6 +212,23 @@ export function saveApiSession(accessToken: string, user: ApiUser, expiresIn = "
       accessToken,
       user,
       expiresAt: new Date(Date.now() + duration).toISOString(),
+      mode: "api",
+    } satisfies ApiSession),
+  );
+  window.dispatchEvent(new CustomEvent("tehkita:api-auth"));
+}
+
+export function saveDemoSession(user: ApiUser): void {
+  if (!LOCAL_DEMO_LOGIN_ENABLED) {
+    throw new Error("Local demo login is disabled.");
+  }
+  localStorage.setItem(
+    SESSION_KEY,
+    JSON.stringify({
+      accessToken: "",
+      user,
+      expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1_000).toISOString(),
+      mode: "demo",
     } satisfies ApiSession),
   );
   window.dispatchEvent(new CustomEvent("tehkita:api-auth"));
