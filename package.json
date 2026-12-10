@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "dotenv-cli": "^8.0.0"
+    "dotenv-cli": "^11.1.0"
   },
   "scripts": {
     "dev": "pnpm --filter @esteh/web dev",
