@@ -12,8 +12,8 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@types/node": "^20",
-    "typescript": "^5",
-    "vitest": "^2"
+    "@types/node": "^26",
+    "typescript": "^7",
+    "vitest": "^5"
   }
 }
